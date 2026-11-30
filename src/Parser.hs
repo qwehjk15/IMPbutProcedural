@@ -7,3 +7,8 @@ instance Functor Parse where
     (x',s') <- x s
     return (f x', s')
     
+instance Applicative Parser where
+  pure x = Parse $ \s -> Just (x,s)
+
+  (Parser f) <*> (Parse x) = Parse $ \s -> do
+    (f', s1) <- 
