@@ -1,0 +1,7 @@
+def FIB(num) {
+  if (num ≤ 0) then 
+    retVal:=1 
+  else 
+    retVal:=FIB(num-1),
+  ret retVal};
+FIB(n)
