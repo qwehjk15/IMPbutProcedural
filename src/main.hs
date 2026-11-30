@@ -38,6 +38,11 @@ data Com =
   | CWhile BExp Com
   deriving (Eq, Show, Data)
 
+data Tuple = 
+    (AExp, Tuple)
+  | (BExp, Tuple)
+  | (Empty)
+
 infixr 1 `CSeq`
 
 --- Examples
