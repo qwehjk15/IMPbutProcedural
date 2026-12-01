@@ -1,15 +1,15 @@
 module Parser where
 import Control.Applicative
-/* Taken from https://www.youtube.com/watch?v=LeoDCiu_GB0 */
-type Parse a = Parse { runParser :: String -> Maybe (a, String) }
+{-Taken from https://www.youtube.com/watch?v=LeoDCiu_GB0 -}
+type Parser a = Parser { runParser :: String -> Maybe (a, String) }
 
-instance Functor Parse where
-  fmap f (Parse x) = Parse $ \s -> do
+instance Functor Parser where
+  fmap f (Parser x) = Parser $ \s -> do
     (x',s') <- x s
     return (f x', s')
     
 instance Applicative Parser where
-  pure x = Parse $ \s -> Just (x,s)
+  pure x = Parser $ \s -> Just (x,s)
 
   (Parser f) <*> (Parser x) = Parser $ \s -> do
         (f', s1) <- f s
@@ -31,10 +31,10 @@ instance Alternative Parser where
         case p1 s of
             Nothing -> p2 s
             result  -> result
-/* Used AI for this */
+-- Used AI for this 
 
-/*parses individual charactrers*/
-/*These are the basics for parsers*/
+{-parses individual charactrers
+These are the basics for parsers-}
 item :: Parser Char
 item = Parser $ \s ->
     case s of
@@ -67,7 +67,7 @@ token p = do
     x <- p
     spaces
     return x
-/*identifier for the name, also made by AI*/
+--identifier for the name, also made by AI*/
 identifier :: Parser String
 identifier = token $ do
     first <- satisfy isAlpha --we can have alphanumerical names, so long as the first character is an integer. Works for all variables, including ones we have not made
