@@ -1,6 +1,8 @@
 module Parser where
 import Control.Applicative
 import Data.Char
+import ImiData
+
 
 {-Taken from https://www.youtube.com/watch?v=LeoDCiu_GB0 -}
 newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }
@@ -80,7 +82,7 @@ identifier = token $ do
     rest <- many (satisfy isAlphaNum)
     return (first : rest)
 
-integer :: Parser Int --sorts out actual integers
+integer :: Parser Number --sorts out actual integers
 integer = token $ do
     digits <- some (satisfy isDigit)
     return (read digits)
@@ -91,15 +93,15 @@ keyword = token . string
 symbol :: String -> Parser String --use for '(', ']', etc. 
 symbol = token . string
 
-boolLiteral :: Parser BExpr
+boolLiteral :: Parser BExp
 boolLiteral =
-        (keyword "true"  >> pure (BoolLit True))
-    <|> (keyword "false" >> pure (BoolLit False))
+        (keyword "true"  >> pure (BTrue))
+    <|> (keyword "false" >> pure (BFalse))
 
-intLiteral :: Parser AExpr
-intLiteral = IntLit <$> integer
+intLiteral :: Parser AExp
+intLiteral = ANum <$> integer
 
-listLiteral :: Parser LExpr
+listLiteral :: Parser LExp
 listLiteral = do
     symbol "["
     elements <-
@@ -121,47 +123,47 @@ variable = Var <$> identifier
 
 expr :: Parser Expr
 expr =
-        (LExprNode <$> lExpr)
-    <|> (BExprNode <$> bExpr)
-    <|> (AExprNode <$> aExpr)
+        (LExpNode <$> lExpr)
+    <|> (BExpNode <$> bExpr)
+    <|> (AExpNode <$> aExpr)
     <|> (Var <$> identifier)
 
 
-aAtom :: Parser AExpr
+aAtom :: Parser AExp
 aAtom =
         intLiteral
-    <|> (AVar <$> identifier)
+    <|> (ALoc <$> identifier)
     <|> do
             symbol "("
             e <- aExpr
             symbol ")"
             return e
 
-aExpr :: Parser AExpr
+aExpr :: Parser AExp
 aExpr = do
     lhs <- mulExpr
     (do
         symbol "+"
         rhs <- aExpr
-        return (Add lhs rhs))
+        return (APlus lhs rhs))
       <|>
       (do
         symbol "-"
         rhs <- aExpr
-        return (Sub lhs rhs))
+        return (ASub lhs rhs))
       <|>
       pure lhs
 
-mulExpr :: Parser AExpr
+mulExpr :: Parser AExp
 mulExpr = do
     lhs <- aAtom
     (do
         symbol "*"
         rhs <- mulExpr
-        return (Mul lhs rhs))
+        return (AMult lhs rhs))
         <|> pure lhs
 
-bAtom :: Parser BExpr
+bAtom :: Parser BExp
 bAtom =
         boolLiteral
     <|> boolVariable
@@ -172,69 +174,69 @@ bAtom =
             symbol ")"
             return e
 
-bExpr :: Parser BExpr
+bExpr :: Parser BExp
 bExpr = orExpr
 
-notExpr :: Parser BExpr --hierarchical
+notExpr :: Parser BExp --hierarchical
 notExpr =  (do
             keyword "NOT"
             e <- notExpr
-            return (Not e)
+            return (BNot e)
         )
     <|> bAtom
 
-andExpr :: Parser BExpr
+andExpr :: Parser BExp
 andExpr = do
     lhs <- notExpr
     (do
         keyword "AND"
         rhs <- andExpr
-        return (And lhs rhs))
+        return (BAnd lhs rhs))
       <|> pure lhs
 
-orExpr :: Parser BExpr
+orExpr :: Parser BExp
 orExpr = do
     lhs <- andExpr
     (do
         keyword "OR"
         rhs <- orExpr
-        return (Or lhs rhs))
+        return (BOr lhs rhs))
       <|> pure lhs
 
-comparison :: Parser BExpr
+comparison :: Parser BExp
 comparison =
         greaterExpr
     <|> lessExpr
     <|> equalExpr
 
-greaterExpr :: Parser BExpr
+greaterExpr :: Parser BExp
 greaterExpr = do
     lhs <- aExpr
-    symbol ">"
+    symbol ">="
     rhs <- aExpr
-    return (Greater lhs rhs)
+    return (BGeq lhs rhs)
 
-lessExpr :: Parser BExpr
+lessExpr :: Parser BExp
 lessExpr = do
     lhs <- aExpr
-    symbol "<"
+    symbol "<="
     rhs <- aExpr
-    return (Less lhs rhs)
+    return (BLeq lhs rhs)
 
-equalExpr :: Parser BExpr
+equalExpr :: Parser BExp
 equalExpr = do
     lhs <- aExpr
     symbol "=="
     rhs <- aExpr
-    return (Equal lhs rhs)
+    return (BEq lhs rhs)
 
-boolVariable :: Parser BExpr
-boolVariable = BoolVar <$> identifier
+boolVariable :: Parser BExp
+boolVariable = Loc <$> identifier
 
-listVar :: Parser LExpr
+listVar :: Parser LExp
 listVar = ListVar <$> identifier
 
-headExpr :: Parser LExpr
+headExpr :: Parser LExp
 headExpr = do
     keyword "head"
     symbol "("
@@ -242,7 +244,7 @@ headExpr = do
     symbol ")"
     return (Head x)
 
-tailExpr :: Parser LExpr
+tailExpr :: Parser LExp
 tailExpr = do
     keyword "tail"
     symbol "("
@@ -250,7 +252,7 @@ tailExpr = do
     symbol ")"
     return (Tail x)
 
-lengthExpr :: Parser LExpr
+lengthExpr :: Parser LExp
 lengthExpr = do
     keyword "length"
     symbol "("
@@ -258,7 +260,7 @@ lengthExpr = do
     symbol ")"
     return (Length x)
 
-consExpr :: Parser LExpr
+consExpr :: Parser LExp
 consExpr = do
     keyword "cons"
     symbol "("
@@ -268,7 +270,7 @@ consExpr = do
     symbol ")"
     return (Cons x xs)
 
-lAtom :: Parser LExpr
+lAtom :: Parser LExp
 lAtom =
         headExpr
     <|> tailExpr
@@ -277,71 +279,27 @@ lAtom =
     <|> listLiteral
     <|> listVar
 
-concatExpr :: Parser LExpr
+concatExpr :: Parser LExp
 concatExpr = do
     lhs <- lAtom
 
     (do
         symbol "++"
         rhs <- lExpr
-        return (Concat (LExprNode lhs)
-                        (LExprNode rhs)))
+        return (Concat (LExpNode lhs)
+                        (LExpNode rhs)))
       <|> pure lhs
 
-lExpr :: Parser LExpr
+lExpr :: Parser LExp
 lExpr = concatExpr
 
-
-
-data Type -- pp is post-parse
-    = IntPP
-    | BoolPP
-    | ListPP
-    deriving Show
-
-data Expr
-    = Var String
-    | AExprNode AExpr
-    | BExprNode BExpr
-    | LExprNode LExpr
-    deriving Show
-
-data AExpr
-    = IntLit Int
-    | AVar String
-    | Add AExpr AExpr
-    | Sub AExpr AExpr
-    | Mul AExpr AExpr
-    deriving Show
-
-data BExpr
-    = BoolLit Bool
-    | BoolVar String
-    | And BExpr BExpr
-    | Or BExpr BExpr
-    | Not BExpr
-    | Equal AExpr AExpr
-    | Greater AExpr AExpr
-    | Less AExpr AExpr
-    deriving Show
-
-data LExpr
-    = ListLit [Expr]
-    | ListVar String
-    | Head Expr
-    | Tail Expr
-    | Length Expr
-    | Cons Expr Expr
-    | Concat Expr Expr
-
-    deriving Show
 
 data Statement
     = Declaration Type String Expr
     | Assignment String Expr
     | Skip
-    | IfStatement BExpr [Statement] [Statement]
-    | WhileStatement BExpr [Statement]
+    | IfStatement BExp [Statement] [Statement]
+    | WhileStatement BExp [Statement]
     deriving Show
 
 
@@ -357,9 +315,9 @@ statement =
 
 exprAtom :: Parser Expr
 exprAtom =
-        (LExprNode <$> lExpr)
-    <|> (AExprNode <$> intLiteral)
-    <|> (BExprNode <$> boolLiteral)
+        (LExpNode <$> lExpr)
+    <|> (AExpNode <$> intLiteral)
+    <|> (BExpNode <$> boolLiteral)
     <|> (Var <$> identifier)
 
 statementSemi :: Parser Statement
@@ -426,7 +384,7 @@ skipStatement = do
     keyword "skip"
     return (Skip)
 
-listExpr :: Parser LExpr
+listExpr :: Parser LExp
 listExpr = do
     symbol "["
     elements <- --recursive parsing
