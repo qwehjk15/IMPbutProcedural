@@ -84,7 +84,7 @@ integer = token $ do
 keyword :: String -> Parser String
 keyword = token . string
 
-symbol :: String -> Parser String --use for '(', ']', etc. Did have to 
+symbol :: String -> Parser String --use for '(', ']', etc. 
 symbol = token . string
 
 boolLiteral :: Parser Expr
@@ -117,25 +117,32 @@ data Expr
     | Mul Expr Expr
     deriving Show
 
+
+
 data Statement
     = Declaration Type String Expr
     | Assignment String Expr
     | Print Expr
+    | IfStatement Expr [Statement] [Statement]
     deriving Show
 
 statement :: Parser Statement
 statement =
-        declaration {-
+    ifStatement <|>
+    declaration <|>
+    whileStatement
+         {-
     <|> assignment
-    <|> ifStatement
     <|> whileStatement -}
+
+statementSemi :: Parser Statement
+statementSemi = do
+    s <- statement
+    symbol ";"
+    return s
     
 program :: Parser [Statement]
-program =
-    some $ do
-        s <- statement
-        symbol ";"
-        return s
+program = some statementSemi
         
 typeParser :: Parser Type
 typeParser =
@@ -150,6 +157,33 @@ declaration = do
     value <- expr
     return (Declaration t name value)
 
+ifStatement :: Parser Statement
+ifStatement = do
+    keyword "if"
+    symbol "("
+    condition <- expr
+    symbol ")"
+    symbol "{"
+    instructions <- many statementSemi
+    symbol "}"
+    keyword "else"
+    symbol "{"
+    elseInstructions <- many statementSemi
+    symbol "}"
+    return (IfStatement condition instructions elseInstructions )
+
+whileStatement :: Parser Statement
+whileStatement = do
+    keyword "while"
+    symbol "("
+    condition <- expr
+    symbol ")"
+    symbol "{"
+    instructions <- many statementSemi
+    symbol "}"
+    return (WhileStatement condition instructions )
+
 main :: IO ()
 main = do
-    print $ runParser program "int num1 := 5003;int num2 := 3005;"
+    print $ runParser program "if (true) {int num1 := 5;} else {int num1 := 10;}"
+--int num1 := 5003;int num2 := 3005;
