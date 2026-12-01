@@ -132,7 +132,7 @@ expr =
 aAtom :: Parser AExp
 aAtom =
         intLiteral
-    <|> (ALoc <$> identifier)
+    <|> (AVar <$> identifier)
     <|> do
             symbol "("
             e <- aExpr
@@ -231,10 +231,10 @@ equalExpr = do
     return (BEq lhs rhs)
 
 boolVariable :: Parser BExp
-boolVariable = Loc <$> identifier
+boolVariable = BVar <$> identifier
 
 listVar :: Parser LExp
-listVar = ListVar <$> identifier
+listVar = LVar <$> identifier
 
 headExpr :: Parser LExp
 headExpr = do
@@ -293,22 +293,10 @@ concatExpr = do
 lExpr :: Parser LExp
 lExpr = concatExpr
 
-
-data Statement
-    = Declaration Type String Expr
-    | Assignment String Expr
-    | Skip
-    | IfStatement BExp [Statement] [Statement]
-    | WhileStatement BExp [Statement]
-    deriving Show
-
-
-    
-
-statement :: Parser Statement
+statement :: Parser Com
 statement =
-    ifStatement <|>
-    declaration <|>
+    ifStatement <|>{-
+    declaration <|>-}
     whileStatement <|> 
     assignment <|>
     skipStatement
@@ -320,7 +308,7 @@ exprAtom =
     <|> (BExpNode <$> boolLiteral)
     <|> (Var <$> identifier)
 
-statementSemi :: Parser Statement
+statementSemi :: Parser Com
 statementSemi = do
     s <- statement
     symbol ";"
@@ -329,7 +317,7 @@ statementSemi = do
 comma :: Parser String
 comma = symbol ","
     
-program :: Parser [Statement]
+program :: Parser [Com]
 program = some statementSemi
         
 typeParser =
@@ -337,23 +325,30 @@ typeParser =
     <|> (keyword "bool" >> pure BoolPP)
     <|> (keyword "list" >> pure ListPP) --AI gave IntType, I renamed it PP for post-parse. Better futureproofing
 
-
-declaration :: Parser Statement --declaration symbol. I decided to use ':=' because it is less ambiguous
+{-}
+declaration :: Parser Com --declaration symbol. I decided to use ':=' because it is less ambiguous
 declaration = do
     t <- typeParser
     name <- identifier
     symbol ":="
     value <- expr
-    return (Declaration t name value)
+    return (CDeclareS t name value) 
+-} --commented out because only assignment is needed
 
-assignment :: Parser Statement --I decided to use ':=' because it is less ambiguous
+assignment :: Parser Com --I decided to use ':=' because it is less ambiguous
 assignment = do
+    t <- typeParser
     name <- identifier
     symbol ":="
     value <- expr
-    return (Assignment name value)
+    return (CAssignS t name value)
 
-ifStatement :: Parser Statement
+toCom :: [Com] -> Com --refactors many statementSemi into something liked by ImiData
+toCom [] = CSkip
+toCom [c] = c
+toCom (c:cs) = CSeq c (toCom cs)
+
+ifStatement :: Parser Com
 ifStatement = do
     keyword "if"
     symbol "("
@@ -366,9 +361,9 @@ ifStatement = do
     symbol "{"
     elseInstructions <- many statementSemi
     symbol "}"
-    return (IfStatement condition instructions elseInstructions )
+    return (CIf condition (toCom instructions) (toCom elseInstructions) )
 
-whileStatement :: Parser Statement
+whileStatement :: Parser Com
 whileStatement = do
     keyword "while"
     symbol "("
@@ -377,12 +372,12 @@ whileStatement = do
     symbol "{"
     instructions <- many statementSemi
     symbol "}"
-    return (WhileStatement condition instructions )
+    return (CWhile condition (toCom instructions) )
 
-skipStatement :: Parser Statement
+skipStatement :: Parser Com
 skipStatement = do
     keyword "skip"
-    return (Skip)
+    return (CSkip)
 
 listExpr :: Parser LExp
 listExpr = do

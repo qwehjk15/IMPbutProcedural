@@ -12,8 +12,16 @@ import ImiData
 exAExp1 :: AExp
 exAExp1 = ALoc (Loc 0)
 
-exAExp2 :: AExp
-exAExp2 = APlus (AMult (ALoc (Loc 0)) (ALoc (Loc 0))) (AMult (ALoc (Loc 1)) (ALoc (Loc 1)))
+
+exAExp2 :: AExp --x^2+y^2
+exAExp2 = APlus 
+    (AMult (ALoc (Loc 0)) (ALoc (Loc 0)))
+    (AMult (ALoc (Loc 1)) (ALoc (Loc 1)))
+
+exAExp22 :: AExp --x^2+y^2
+exAExp22 = APlus 
+    (AMult (AVar "x") (AVar "x"))
+    (AMult (AVar "y") (AVar "y"))
 
 exAExp3 :: AExp
 exAExp3 =
@@ -78,17 +86,25 @@ exCom2 =
 
 -- Semantics
 
-type State = Loc -> Number
+--type State = Loc -> Number
+type State = String -> Number
 
 initialState :: State
 initialState _ = 0
 
+{-}
 update :: State -> Loc -> Number -> State
 update s l n l' = if l == l' then n else s l'
+-}
+update :: State -> String -> Number -> State
+update s name n name' =
+    if name == name' then n else s name'
+
 
 evalAExp :: State -> AExp -> Number
 evalAExp s (ANum n) = n
-evalAExp s (ALoc l) = s l
+evalAExp s (AVar name) = s name
+--evalAExp s (ALoc l) = s l
 evalAExp s (APlus a b) = evalAExp s a + evalAExp s b
 evalAExp s (ASub a b) = evalAExp s a - evalAExp s b
 evalAExp s (AMult a b) = evalAExp s a * evalAExp s b
@@ -104,24 +120,35 @@ evalBExp s (BOr b1 b2) = evalBExp s b1 || evalBExp s b2
 
 execCom :: Com -> State -> State
 execCom CSkip s = s
-execCom (CAssign l a) s = update s l (evalAExp s a)
+execCom (CAssignS _ name (AExpNode a)) s = update s name (evalAExp s a)
+--execCom (CAssign l a) s = update s l (evalAExp s a)
 execCom (CSeq c1 c2) s = execCom c2 (execCom c1 s)
 execCom (CIf b c1 c2) s = if evalBExp s b then execCom c1 s else execCom c2 s
 execCom (CWhile b c) s = if evalBExp s b then execCom (CWhile b c) (execCom c s) else s
 
 -- Helpers/conventions
 
-initFromArgs :: [Number] -> State
-initFromArgs args = foldl (\ s (i,n) -> update s (Loc i) n) initialState $ zip [0..] args
+{-initFromArgs :: [Number] -> State
+initFromArgs args = foldl (\ s (i,n) -> update s (Loc i) n) initialState $ zip [0..] args-}
+initFromArgs :: [(String, Number)] -> State
+initFromArgs args =
+    foldl (\s (name,n) -> update s name n)
+          initialState
+          args
 
-showLoc :: State -> Loc -> String
-showLoc s l = show l ++ ": " ++ show (s l)
+{-showLoc :: State -> Loc -> String
+showLoc s l = show l ++ ": " ++ show (s l)-}
+showVar :: State -> String -> String
+showVar s name = name ++ ": " ++ show (s name)
 
-showStateUpTo :: Integer -> State -> String
-showStateUpTo n s = concatMap (\ i -> showLoc s (Loc i) ++ ", ") [0..n] ++ "[...]"
+{-showStateUpTo :: Integer -> State -> String
+showStateUpTo n s = concatMap (\ i -> showLoc s (Loc i) ++ ", ") [0..n] ++ "[...]"-}
+showState :: [String] -> State -> String
+showState vars s =
+    concatMap (\v -> showVar s v ++ ", ") vars
 
 result :: State -> Number
-result s = s (Loc 0)
+result s = s "result" --(Loc 0)
 
 -- Examples
 
@@ -138,6 +165,44 @@ prog2 =
   ) `CSeq`
 
   CAssign (Loc 0) (ALoc (Loc 1))
+
+prog22 =
+    CAssignS IntPP "result"
+      (AExpNode (ANum 1))
+    `CSeq`
+    CWhile
+      (BNot (BEq (AVar "n") (ANum 0)))
+      (
+        CAssignS IntPP "result"
+        (AExpNode
+          (AMult
+            (AVar "result")
+            (AVar "n")))
+      `CSeq`
+      CAssignS IntPP "n"
+        (AExpNode
+          (ASub
+            (AVar "n")
+            (ANum 1)))
+        )
+
+prog23 =
+  CAssignS IntPP "n" (AExpNode (ANum 5))
+  `CSeq`
+  CAssignS IntPP "result" (AExpNode (ANum 1))
+  `CSeq`
+  CWhile (BNot (BEq (AVar "n") (ANum 0)))
+  (
+    CAssignS IntPP "result"
+      (AExpNode
+        (AMult (AVar "result")
+               (AVar "n")))
+    `CSeq`
+    CAssignS IntPP "n"
+      (AExpNode
+        (ASub (AVar "n")
+              (ANum 1)))
+  )
 
 prog3 =
   CIf (BEq (ALoc (Loc 1)) (ANum 0))

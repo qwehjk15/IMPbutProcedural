@@ -13,18 +13,19 @@ data Type -- pp is post-parse
     = IntPP
     | BoolPP
     | ListPP
-    deriving Show
+    deriving (Eq,Show, Data)
 
 data Expr
     = Var String
     | AExpNode AExp
     | BExpNode BExp
     | LExpNode LExp
-    deriving Show
+    deriving (Eq, Show, Data)
 
 data AExp =
     ANum Number
   | ALoc Loc
+  | AVar String
   | APlus AExp AExp
   | ASub AExp AExp
   | AMult AExp AExp
@@ -33,6 +34,7 @@ data AExp =
 data BExp =
     BTrue
   | BFalse
+  | BVar String
   | BEq AExp AExp
   | BLeq AExp AExp
   | BGeq AExp AExp
@@ -44,6 +46,7 @@ data BExp =
 data Com =
     CSkip
   | CAssign Loc AExp
+  | CAssignS Type String Expr
   | CSeq Com Com
   | CIf BExp Com Com
   | CWhile BExp Com
@@ -51,13 +54,13 @@ data Com =
 
 data LExp
     = ListLit [Expr]
-    | ListVar String
+    | LVar String
     | Head Expr
     | Tail Expr
     | Length Expr
     | Cons Expr Expr
     | Concat Expr Expr
-    deriving Show
+    deriving (Eq, Show, Data)
 
 {-data Tuple = 
   (AExp, Tuple)
@@ -65,3 +68,13 @@ data LExp
   (Empty)
 -}
 infixr 1 `CSeq`
+
+{-
+data Statement
+    = Declaration Type String Expr
+    | Assignment String Expr
+    | Skip
+    | IfStatement BExp [Statement] [Statement]
+    | WhileStatement BExp [Statement]
+    deriving Show
+    -}
