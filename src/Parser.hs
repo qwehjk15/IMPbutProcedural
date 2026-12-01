@@ -1,5 +1,7 @@
 module Parser where
 import Control.Applicative
+import Data.Char
+
 {-Taken from https://www.youtube.com/watch?v=LeoDCiu_GB0 -}
 newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }
 
