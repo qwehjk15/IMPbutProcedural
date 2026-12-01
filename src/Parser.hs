@@ -1,7 +1,7 @@
 module Parser where
 import Control.Applicative
 {-Taken from https://www.youtube.com/watch?v=LeoDCiu_GB0 -}
-type Parser a = Parser { runParser :: String -> Maybe (a, String) }
+newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }
 
 instance Functor Parser where
   fmap f (Parser x) = Parser $ \s -> do
