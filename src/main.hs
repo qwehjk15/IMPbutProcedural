@@ -1,202 +1,220 @@
--- For printing
-{-# LANGUAGE DeriveDataTypeable #-}
-import Data.Data (Data)
-import TreeShow (printTree)
+module Parser where
+import Control.Applicative
+import Data.Char
 
--- Syntax
+{-Taken from https://www.youtube.com/watch?v=LeoDCiu_GB0 -}
+newtype Parser a = Parser { runParser :: String -> Maybe (a, String) }
 
-newtype Loc = Loc Integer
-  deriving (Eq, Show,
-            Data -- enables printTree
-           )
+instance Functor Parser where
+  fmap f (Parser x) = Parser $ \s -> do
+    (x',s') <- x s
+    return (f x', s')
+    
+instance Applicative Parser where
+  pure x = Parser $ \s -> Just (x,s)
 
-type Number = Integer
+  (Parser f) <*> (Parser x) = Parser $ \s -> do
+        (f', s1) <- f s
+        (x', s2) <- x s1
+        return (f' x', s2)
 
-data AExp =
-    ANum Number
-  | ALoc Loc
-  | APlus AExp AExp
-  | ASub AExp AExp
-  | AMult AExp AExp
-  deriving (Eq, Show, Data)
+instance Monad Parser where
+    (Parser x) >>= f = Parser $ \s -> do
+        (x', s') <- x s
+        runParser (f x') s'
 
-data BExp =
-    BTrue
-  | BFalse
-  | BEq AExp AExp
-  | BLeq AExp AExp
-  | BNot BExp
-  | BAnd BExp BExp
-  | BOr BExp BExp
-  deriving (Eq, Show, Data)
+instance MonadFail Parser where
+    fail _ = Parser $ \_ -> Nothing
 
-data Com =
-    CSkip
-  | CAssign Loc AExp
-  | CSeq Com Com
-  | CIf BExp Com Com
-  | CWhile BExp Com
-  deriving (Eq, Show, Data)
+instance Alternative Parser where
+    empty = Parser $ \_ -> Nothing
 
-data Tuple = 
-    (AExp, Tuple)
-  | (BExp, Tuple)
-  | (Empty)
+    (Parser p1) <|> (Parser p2) = Parser $ \s ->
+        case p1 s of
+            Nothing -> p2 s
+            result  -> result
+-- Used AI for this 
 
-infixr 1 `CSeq`
+{-parses individual charactrers
+These are the basics for parsers-}
+item :: Parser Char
+item = Parser $ \s ->
+    case s of
+        []     -> Nothing
+        (x:xs) -> Just (x, xs)
 
---- Examples
+satisfy :: (Char -> Bool) -> Parser Char
+satisfy p = do
+    c <- item
+    if p c
+        then return c
+        else fail ""
 
-exAExp1 :: AExp
-exAExp1 = ALoc (Loc 0)
+char :: Char -> Parser Char
+char c = satisfy (== c)
 
-exAExp2 :: AExp
-exAExp2 = APlus (AMult (ALoc (Loc 0)) (ALoc (Loc 0))) (AMult (ALoc (Loc 1)) (ALoc (Loc 1)))
+string :: String -> Parser String
+string [] = pure []
+string (x:xs) = (:) <$> char x <*> string xs
 
-exAExp3 :: AExp
-exAExp3 =
-  let
-    (.*.) = AMult
-    (.+.) = APlus
-    x = (ALoc (Loc 0))
-    y = (ALoc (Loc 1))
-  in
-    (x .*. x) .+. (y .*. y)
+space :: Parser Char
+space = satisfy isSpace
 
-exBExp1 :: BExp
-exBExp1 = BEq (ALoc (Loc 0)) (ANum 0)
+spaces :: Parser String
+spaces = many space
 
-exBExp2 :: BExp
-exBExp2 = BLeq (ALoc (Loc 0)) (ALoc (Loc 1))
+token :: Parser a -> Parser a
+token p = do
+    spaces
+    x <- p
+    spaces
+    return x
+--identifier for the name, also made by AI*/
+identifier :: Parser String
+identifier = token $ do
+    first <- satisfy isAlpha --we can have alphanumerical names, so long as the first character is an integer. Works for all variables, including ones we have not made
+    rest <- many (satisfy isAlphaNum)
+    return (first : rest)
 
-exBExp3 :: BExp
-exBExp3 =
-  let
-    x = ALoc (Loc 0)
-    (.<=.) = BLeq
-    num = ANum
-  in
-    BNot (x .<=. (num 0))
-    `BAnd`
-    (x .<=. (num 10))
+integer :: Parser Int --sorts out actual integers
+integer = token $ do
+    digits <- some (satisfy isDigit)
+    return (read digits)
 
-exBExp4 :: BExp
-exBExp4 =
-  let
-    (.=.) = BEq
-    num = ANum
-    x = ALoc (Loc 0)
-    y = ALoc (Loc 1)
-  in
-    (x .=. num 0)
-    `BOr`
-    (y .=. num 0)
+keyword :: String -> Parser String
+keyword = token . string
 
+symbol :: String -> Parser String --use for '(', ']', etc. 
+symbol = token . string
 
-exCom1 :: Com
-exCom1 =
-  CAssign (Loc 0) (ASub (ALoc (Loc 0)) (ALoc (Loc 1))) `CSeq`
-  CAssign (Loc 1) (APlus (ALoc (Loc 1)) (ALoc (Loc 0))) `CSeq`
-  CAssign (Loc 0) (ASub (ALoc (Loc 1)) (ALoc (Loc 0)))
+boolLiteral :: Parser BExpr
+boolLiteral =
+        (keyword "true"  >> pure (BoolLit True))
+    <|> (keyword "false" >> pure (BoolLit False))
 
-exCom2 :: Com
-exCom2 =
-  let
-    val = ALoc
-    x = Loc 0 -- NB not ALoc as above
-    y = Loc 1 -- ditto
-    num = ANum
-    (.<=.) = BLeq
-    (.:=.) = CAssign
-  in
-  CIf
-    (val x .<=. val y)
-    (x .:=. val y)
-    CSkip
+intLiteral :: Parser AExpr
+intLiteral = IntLit <$> integer
 
--- Semantics
+variable :: Parser Expr
+variable = Var <$> identifier
 
-type State = Loc -> Number
+expr :: Parser Expr
+expr =
+        (AExprNode <$> intLiteral)
+        <|> (Var <$> identifier)
 
-initialState :: State
-initialState _ = 0
+bExpr :: Parser BExpr
+bExpr = boolLiteral
 
-update :: State -> Loc -> Number -> State
-update s l n l' = if l == l' then n else s l'
+data Type -- pp is post-parse
+    = IntPP
+    | BoolPP
+    deriving Show
 
-evalAExp :: State -> AExp -> Number
-evalAExp s (ANum n) = n
-evalAExp s (ALoc l) = s l
-evalAExp s (APlus a b) = evalAExp s a + evalAExp s b
-evalAExp s (ASub a b) = evalAExp s a - evalAExp s b
-evalAExp s (AMult a b) = evalAExp s a * evalAExp s b
+data Expr
+    = Var String
+    | AExprNode AExpr
+    | BExprNode BExpr
+    deriving Show
 
-evalBExp :: State -> BExp -> Bool
-evalBExp s BTrue = True
-evalBExp s BFalse = False
-evalBExp s (BEq a b) = evalAExp s a == evalAExp s b
-evalBExp s (BLeq a b) = evalAExp s a <= evalAExp s b
-evalBExp s (BNot b) = not (evalBExp s b)
-evalBExp s (BAnd b1 b2) = evalBExp s b1 && evalBExp s b2
-evalBExp s (BOr b1 b2) = evalBExp s b1 || evalBExp s b2
+data AExpr
+    = IntLit Int
+    | Add AExpr AExpr
+    | Sub AExpr AExpr
+    | Mul AExpr AExpr
+    deriving Show
 
-execCom :: Com -> State -> State
-execCom CSkip s = s
-execCom (CAssign l a) s = update s l (evalAExp s a)
-execCom (CSeq c1 c2) s = execCom c2 (execCom c1 s)
-execCom (CIf b c1 c2) s = if evalBExp s b then execCom c1 s else execCom c2 s
-execCom (CWhile b c) s = if evalBExp s b then execCom (CWhile b c) (execCom c s) else s
-
--- Helpers/conventions
-
-initFromArgs :: [Number] -> State
-initFromArgs args = foldl (\ s (i,n) -> update s (Loc i) n) initialState $ zip [0..] args
-
-showLoc :: State -> Loc -> String
-showLoc s l = show l ++ ": " ++ show (s l)
-
-showStateUpTo :: Integer -> State -> String
-showStateUpTo n s = concatMap (\ i -> showLoc s (Loc i) ++ ", ") [0..n] ++ "[...]"
-
-result :: State -> Number
-result s = s (Loc 0)
-
--- Examples
-
-prog1 = CWhile BTrue CSkip
-
-prog2 =
-  CAssign (Loc 1) (ANum 1) `CSeq`
-
-  CWhile (BNot (BEq (ALoc (Loc 0)) (ANum 0)))
-  (
-    CAssign (Loc 1) (AMult (ALoc (Loc 1)) (ALoc (Loc 0))) `CSeq`
-
-    CAssign (Loc 0) (ASub (ALoc (Loc 0)) (ANum 1))
-  ) `CSeq`
-
-  CAssign (Loc 0) (ALoc (Loc 1))
-
-prog3 =
-  CIf (BEq (ALoc (Loc 1)) (ANum 0))
-  (
-    CAssign (Loc 0) (ANum 1)
-  )
-  (
-    CAssign (Loc 2) (ALoc (Loc 0)) `CSeq`
-
-    CWhile (BNot (BEq (ALoc (Loc 1)) (ANum 1)))
-    (
-      CAssign (Loc 0) (AMult (ALoc (Loc 0)) (ALoc (Loc 2))) `CSeq`
-
-      CAssign (Loc 1) (ASub (ALoc (Loc 1)) (ANum 1))
-    )
-  )
-
-prog4 =
-  CWhile (BNot (BEq (ALoc (Loc 0)) (ALoc (Loc 1)))) $
-  CIf (BLeq (ALoc (Loc 0)) (ALoc (Loc 1)))
-  (CAssign (Loc 1) (ASub (ALoc (Loc 1)) (ALoc (Loc 0))))
-  (CAssign (Loc 0) (ASub (ALoc (Loc 0)) (ALoc (Loc 1))))
+data BExpr
+    = BoolLit Bool
+    | And BExpr BExpr
+    | Or BExpr BExpr
+    | Not BExpr
+    | Equal AExpr AExpr
+    | Greater AExpr AExpr
+    | Less AExpr AExpr
+    deriving Show
 
 
+
+data Statement
+    = Declaration Type String Expr
+    | Assignment String Expr
+    | Skip
+    | IfStatement BExpr [Statement] [Statement]
+    | WhileStatement BExpr [Statement]
+    deriving Show
+
+statement :: Parser Statement
+statement =
+    ifStatement <|>
+    declaration <|>
+    whileStatement <|> 
+    assignment <|>
+    skipStatement
+
+statementSemi :: Parser Statement
+statementSemi = do
+    s <- statement
+    symbol ";"
+    return s
+    
+program :: Parser [Statement]
+program = some statementSemi
+        
+typeParser :: Parser Type
+typeParser =
+        (keyword "int" >> pure IntPP) --AI gave IntType, I renamed it PP for post-parse. Better futureproofing
+
+
+declaration :: Parser Statement --declaration symbol. I decided to use ':=' because it is less ambiguous
+declaration = do
+    t <- typeParser
+    name <- identifier
+    symbol ":="
+    value <- expr
+    return (Declaration t name value)
+
+assignment :: Parser Statement --I decided to use ':=' because it is less ambiguous
+assignment = do
+    name <- identifier
+    symbol ":="
+    value <- expr
+    return (Assignment name value)
+
+ifStatement :: Parser Statement
+ifStatement = do
+    keyword "if"
+    symbol "("
+    condition <- bExpr
+    symbol ")"
+    symbol "{"
+    instructions <- many statementSemi
+    symbol "}"
+    keyword "else"
+    symbol "{"
+    elseInstructions <- many statementSemi
+    symbol "}"
+    return (IfStatement condition instructions elseInstructions )
+
+whileStatement :: Parser Statement
+whileStatement = do
+    keyword "while"
+    symbol "("
+    condition <- bExpr
+    symbol ")"
+    symbol "{"
+    instructions <- many statementSemi
+    symbol "}"
+    return (WhileStatement condition instructions )
+
+skipStatement :: Parser Statement
+skipStatement = do
+    keyword "skip"
+    return (Skip)
+
+
+
+main :: IO ()
+main = do
+    print $ runParser program "int test := 5; if (true) {test := 10;} else {skip;};"
+--int num1 := 5003;int num2 := 3005;
