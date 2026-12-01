@@ -1,5 +1,5 @@
 module Parser where
-
+/* Taken from https://www.youtube.com/watch?v=LeoDCiu_GB0 */
 type Parse a = Parse { runParser :: String -> Maybe (a, String) }
 
 instance Functor Parse where
@@ -30,3 +30,4 @@ instance Alternative Parser where
         case p1 s of
             Nothing -> p2 s
             result  -> result
+/* Used AI for this */
