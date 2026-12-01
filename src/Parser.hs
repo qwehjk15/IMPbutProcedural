@@ -1,4 +1,5 @@
 module Parser where
+import Control.Applicative
 /* Taken from https://www.youtube.com/watch?v=LeoDCiu_GB0 */
 type Parse a = Parse { runParser :: String -> Maybe (a, String) }
 
@@ -31,3 +32,71 @@ instance Alternative Parser where
             Nothing -> p2 s
             result  -> result
 /* Used AI for this */
+
+/*parses individual charactrers*/
+/*These are the basics for parsers*/
+item :: Parser Char
+item = Parser $ \s ->
+    case s of
+        []     -> Nothing
+        (x:xs) -> Just (x, xs)
+
+satisfy :: (Char -> Bool) -> Parser Char
+satisfy p = do
+    c <- item
+    if p c
+        then return c
+        else fail ""
+
+char :: Char -> Parser Char
+char c = satisfy (== c)
+
+string :: String -> Parser String
+string [] = pure []
+string (x:xs) = (:) <$> char x <*> string xs
+
+space :: Parser Char
+space = satisfy isSpace
+
+spaces :: Parser String
+spaces = many space
+
+token :: Parser a -> Parser a
+token p = do
+    spaces
+    x <- p
+    spaces
+    return x
+/*identifier for the name, also made by AI*/
+identifier :: Parser String
+identifier = token $ do
+    first <- satisfy isAlpha --we can have alphanumerical names, so long as the first character is an integer. Works for all variables, including ones we have not made
+    rest <- many (satisfy isAlphaNum)
+    return (first : rest)
+
+integer :: Parser Int --sorts out actual integers
+integer = token $ do
+    digits <- some (satisfy isDigit)
+    return (read digits)
+
+keyword :: String -> Parser String
+keyword = token . string
+
+symbol :: String -> Parser String --use for '(', ']', etc. Did have to 
+symbol = token . string
+
+typeParser :: Parser Type
+typeParser =
+        (keyword "int" >> pure IntPP) --AI gave IntType, I renamed it PP for post-parse. Better futureproofing
+
+declaration :: Parser Statement --declaration symbol. I decided to use ':=' because it is less ambiguous
+declaration = do
+    t <- typeParser
+    name <- identifier
+    symbol ":="
+    value <- integer
+    return (Declaration t name value)
+
+main :: IO ()
+main = do
+    print $ runParser declaration "int X := 5"
