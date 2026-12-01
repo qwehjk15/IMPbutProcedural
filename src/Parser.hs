@@ -112,16 +112,34 @@ data Expr
     = IntLit Int
     | BoolLit Bool
     | Var String
+    | Add Expr Expr
+    | Sub Expr Expr
+    | Mul Expr Expr
     deriving Show
 
 data Statement
     = Declaration Type String Expr
+    | Assignment String Expr
+    | Print Expr
     deriving Show
 
+statement :: Parser Statement
+statement =
+        declaration {-
+    <|> assignment
+    <|> ifStatement
+    <|> whileStatement -}
+    
+program :: Parser [Statement]
+program =
+    some $ do
+        s <- statement
+        symbol ";"
+        return s
+        
 typeParser :: Parser Type
 typeParser =
         (keyword "int" >> pure IntPP) --AI gave IntType, I renamed it PP for post-parse. Better futureproofing
-
 
 
 declaration :: Parser Statement --declaration symbol. I decided to use ':=' because it is less ambiguous
@@ -134,4 +152,4 @@ declaration = do
 
 main :: IO ()
 main = do
-    print $ runParser declaration "int num1 := 5003"
+    print $ runParser program "int num1 := 5003;int num2 := 3005;"
