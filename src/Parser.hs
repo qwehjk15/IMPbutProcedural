@@ -87,12 +87,12 @@ keyword = token . string
 symbol :: String -> Parser String --use for '(', ']', etc. 
 symbol = token . string
 
-boolLiteral :: Parser Expr
+boolLiteral :: Parser BExpr
 boolLiteral =
         (keyword "true"  >> pure (BoolLit True))
     <|> (keyword "false" >> pure (BoolLit False))
 
-intLiteral :: Parser Expr
+intLiteral :: Parser AExpr
 intLiteral = IntLit <$> integer
 
 variable :: Parser Expr
@@ -100,30 +100,46 @@ variable = Var <$> identifier
 
 expr :: Parser Expr
 expr =
-        boolLiteral
-    <|> intLiteral
-    <|> variable
+        (AExprNode <$> intLiteral)
+        <|> (Var <$> identifier)
 
-data Type
+bExpr :: Parser BExpr
+bExpr = boolLiteral
+
+data Type -- pp is post-parse
     = IntPP
+    | BoolPP
     deriving Show
 
 data Expr
-    = IntLit Int
-    | BoolLit Bool
-    | Var String
-    | Add Expr Expr
-    | Sub Expr Expr
-    | Mul Expr Expr
+    = Var String
+    | AExprNode AExpr
+    | BExprNode BExpr
     deriving Show
 
+data AExpr
+    = IntLit Int
+    | Add AExpr AExpr
+    | Sub AExpr AExpr
+    | Mul AExpr AExpr
+    deriving Show
 
+data BExpr
+    = BoolLit Bool
+    | And BExpr BExpr
+    | Or BExpr BExpr
+    | Not BExpr
+    | Equal AExpr AExpr
+    | Greater AExpr AExpr
+    | Less AExpr AExpr
+    deriving Show
 
 data Statement
     = Declaration Type String Expr
     | Assignment String Expr
     | Print Expr
-    | IfStatement Expr [Statement] [Statement]
+    | IfStatement BExpr [Statement] [Statement]
+    | WhileStatement BExpr [Statement]
     deriving Show
 
 statement :: Parser Statement
@@ -161,7 +177,7 @@ ifStatement :: Parser Statement
 ifStatement = do
     keyword "if"
     symbol "("
-    condition <- expr
+    condition <- bExpr
     symbol ")"
     symbol "{"
     instructions <- many statementSemi
@@ -176,7 +192,7 @@ whileStatement :: Parser Statement
 whileStatement = do
     keyword "while"
     symbol "("
-    condition <- expr
+    condition <- bExpr
     symbol ")"
     symbol "{"
     instructions <- many statementSemi
@@ -185,5 +201,5 @@ whileStatement = do
 
 main :: IO ()
 main = do
-    print $ runParser program "if (true) {int num1 := 5;} else {int num1 := 10;}"
+    print $ runParser program "if (true) {int num1 := 5;} else {int num1 := 10;};"
 --int num1 := 5003;int num2 := 3005;
