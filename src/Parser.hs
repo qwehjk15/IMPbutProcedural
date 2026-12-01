@@ -33,6 +33,10 @@ instance Alternative Parser where
         case p1 s of
             Nothing -> p2 s
             result  -> result
+
+
+
+    
 -- Used AI for this 
 
 {-parses individual charactrers
@@ -95,30 +99,136 @@ boolLiteral =
 intLiteral :: Parser AExpr
 intLiteral = IntLit <$> integer
 
+listLiteral :: Parser LExpr
+listLiteral = do
+    symbol "["
+    elements <-
+            (do
+                first <- expr
+                rest <- many $ do
+                    symbol ","
+                    expr
+
+                return (first : rest))
+        <|> pure []
+    symbol "]"
+
+    return (ListLit elements)
+
+
 variable :: Parser Expr
 variable = Var <$> identifier
 
 expr :: Parser Expr
 expr =
-        (AExprNode <$> intLiteral)
-        <|> (Var <$> identifier)
+        (LExprNode <$> listLiteral)
+    <|> (AExprNode <$> intLiteral)
+    <|> (BExprNode <$> boolLiteral)
+    <|> (Var <$> identifier)
+
+
+aAtom :: Parser AExpr
+aAtom =
+        intLiteral
+    <|> (AVar <$> identifier)
+    <|> do
+            symbol "("
+            e <- aExpr
+            symbol ")"
+            return e
+
+aExpr :: Parser AExpr
+aExpr = aAtom;
+
+bAtom :: Parser BExpr
+bAtom =
+        boolLiteral
+    <|> comparison
+    <|> do
+            symbol "("
+            e <- bExpr
+            symbol ")"
+            return e
+
 
 bExpr :: Parser BExpr
-bExpr = boolLiteral
+bExpr =
+        andExpr
+    <|> orExpr
+    <|> notExpr
+    <|> bAtom
+
+notExpr :: Parser BExpr
+notExpr = do
+    keyword "NOT"
+    e <- bExpr
+    return (Not e)
+
+andExpr :: Parser BExpr
+andExpr = do
+    lhs <- bAtom
+    keyword "AND"
+    rhs <- bExpr
+    return (And lhs rhs)
+
+orExpr :: Parser BExpr
+orExpr = do
+    lhs <- bAtom
+    keyword "OR"
+    rhs <- bExpr
+    return (Or lhs rhs)
+
+
+comparison :: Parser BExpr
+comparison =
+        greaterExpr
+    <|> lessExpr
+    <|> equalExpr
+
+greaterExpr :: Parser BExpr
+greaterExpr = do
+lhs <- aExpr
+symbol ">"
+rhs <- aExpr
+return (Greater lhs rhs)
+
+lessExpr :: Parser BExpr
+lessExpr = do
+lhs <- aExpr
+symbol "<"
+rhs <- aExpr
+return (Less lhs rhs)
+
+equalExpr :: Parser BExpr
+equalExpr = do
+lhs <- aExpr
+symbol "=="
+rhs <- aExpr
+return (Equal lhs rhs)
+
+
+
+lExpr :: Parser LExpr
+lExpr = listLiteral
+
+
 
 data Type -- pp is post-parse
     = IntPP
     | BoolPP
+    | ListPP
     deriving Show
 
 data Expr
     = Var String
     | AExprNode AExpr
     | BExprNode BExpr
+    | LExprNode LExpr
     deriving Show
 
 data AExpr
     = IntLit Int
+    | AVar String
     | Add AExpr AExpr
     | Sub AExpr AExpr
     | Mul AExpr AExpr
@@ -134,35 +244,56 @@ data BExpr
     | Less AExpr AExpr
     deriving Show
 
+data LExpr
+    = ListLit [Expr]
+    | Head Expr
+    | Tail Expr
+    | Length Expr
+    | Cons Expr Expr
+    deriving Show
+
 data Statement
     = Declaration Type String Expr
     | Assignment String Expr
-    | Print Expr
+    | Skip
     | IfStatement BExpr [Statement] [Statement]
     | WhileStatement BExpr [Statement]
     deriving Show
+
+
+    
 
 statement :: Parser Statement
 statement =
     ifStatement <|>
     declaration <|>
-    whileStatement
-         {-
-    <|> assignment
-    <|> whileStatement -}
+    whileStatement <|> 
+    assignment <|>
+    skipStatement
+
+exprAtom :: Parser Expr
+exprAtom =
+        (LExprNode <$> lExpr)
+    <|> (AExprNode <$> intLiteral)
+    <|> (BExprNode <$> boolLiteral)
+    <|> (Var <$> identifier)
 
 statementSemi :: Parser Statement
 statementSemi = do
     s <- statement
     symbol ";"
     return s
+
+comma :: Parser String
+comma = symbol ","
     
 program :: Parser [Statement]
 program = some statementSemi
         
-typeParser :: Parser Type
 typeParser =
-        (keyword "int" >> pure IntPP) --AI gave IntType, I renamed it PP for post-parse. Better futureproofing
+        (keyword "int"  >> pure IntPP)
+    <|> (keyword "bool" >> pure BoolPP)
+    <|> (keyword "list" >> pure ListPP) --AI gave IntType, I renamed it PP for post-parse. Better futureproofing
 
 
 declaration :: Parser Statement --declaration symbol. I decided to use ':=' because it is less ambiguous
@@ -172,6 +303,13 @@ declaration = do
     symbol ":="
     value <- expr
     return (Declaration t name value)
+
+assignment :: Parser Statement --I decided to use ':=' because it is less ambiguous
+assignment = do
+    name <- identifier
+    symbol ":="
+    value <- expr
+    return (Assignment name value)
 
 ifStatement :: Parser Statement
 ifStatement = do
@@ -199,7 +337,31 @@ whileStatement = do
     symbol "}"
     return (WhileStatement condition instructions )
 
+skipStatement :: Parser Statement
+skipStatement = do
+    keyword "skip"
+    return (Skip)
+
+listExpr :: Parser LExpr
+listExpr = do
+    symbol "["
+    elements <- --recursive parsing
+            (do
+                x <- expr
+                xs <- many $ do
+                    comma
+                    expr
+                return (x:xs))
+        <|> pure []
+
+    symbol "]"
+
+    return (ListLit elements)
+
+
+
 main :: IO ()
 main = do
-    print $ runParser program "if (true) {int num1 := 5;} else {int num1 := 10;};"
+    print $ runParser program "list testL := [1, true, false, [1,2,3]];"
+--int test := 5; if (true) {test := 10;} else {skip;};
 --int num1 := 5003;int num2 := 3005;
