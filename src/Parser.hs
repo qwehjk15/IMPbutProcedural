@@ -87,6 +87,23 @@ keyword = token . string
 symbol :: String -> Parser String --use for '(', ']', etc. Did have to 
 symbol = token . string
 
+boolLiteral :: Parser Expr
+boolLiteral =
+        (keyword "true"  >> pure (BoolLit True))
+    <|> (keyword "false" >> pure (BoolLit False))
+
+intLiteral :: Parser Expr
+intLiteral = IntLit <$> integer
+
+variable :: Parser Expr
+variable = Var <$> identifier
+
+expr :: Parser Expr
+expr =
+        boolLiteral
+    <|> intLiteral
+    <|> variable
+
 data Type
     = IntPP
     deriving Show
@@ -105,14 +122,16 @@ typeParser :: Parser Type
 typeParser =
         (keyword "int" >> pure IntPP) --AI gave IntType, I renamed it PP for post-parse. Better futureproofing
 
+
+
 declaration :: Parser Statement --declaration symbol. I decided to use ':=' because it is less ambiguous
 declaration = do
     t <- typeParser
     name <- identifier
     symbol ":="
-    value <- integer
+    value <- expr
     return (Declaration t name value)
 
 main :: IO ()
 main = do
-    print $ runParser declaration "int X := 5"
+    print $ runParser declaration "int num1 := 5003"
