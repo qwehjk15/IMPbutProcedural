@@ -85,6 +85,20 @@ keyword = token . string
 symbol :: String -> Parser String --use for '(', ']', etc. Did have to 
 symbol = token . string
 
+data Type
+    = IntPP
+    deriving Show
+
+data Expr
+    = IntLit Int
+    | BoolLit Bool
+    | Var String
+    deriving Show
+
+data Statement
+    = Declaration Type String Expr
+    deriving Show
+
 typeParser :: Parser Type
 typeParser =
         (keyword "int" >> pure IntPP) --AI gave IntType, I renamed it PP for post-parse. Better futureproofing
