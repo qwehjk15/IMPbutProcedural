@@ -55,9 +55,9 @@ data Com =
 data LExp
     = ListLit [Expr]
     | LVar String
-    | Head Expr
-    | Tail Expr
-    | Length Expr
+    | Head LExp
+    | Tail LExp
+    | Length LExp
     | Cons Expr Expr
     | Concat Expr Expr
     deriving (Eq, Show, Data)
