@@ -75,12 +75,36 @@ token p = do
     x <- p
     spaces
     return x
+
+reservedWords :: [String]
+reservedWords =
+    [ "true"
+    , "false"
+    , "if"
+    , "else"
+    , "while"
+    , "int"
+    , "bool"
+    , "list"
+    , "head"
+    , "tail"
+    , "length"
+    , "cons"
+    , "skip"
+    , "NOT"
+    , "AND"
+    , "OR"
+    ]
+
 --identifier for the name, also made by AI*/
 identifier :: Parser String
 identifier = token $ do
     first <- satisfy isAlpha --we can have alphanumerical names, so long as the first character is an integer. Works for all variables, including ones we have not made
     rest <- many (satisfy isAlphaNum)
-    return (first : rest)
+    let name = first:rest
+    if name `elem` reservedWords
+       then fail ""
+       else pure name
 
 integer :: Parser Number --sorts out actual integers
 integer = token $ do
@@ -123,16 +147,17 @@ variable = Var <$> identifier
 
 expr :: Parser Expr
 expr =
-        (LExpNode <$> lExpr)
+        (Var <$> identifier)
+    <|> (LExpNode <$> lExpr)
     <|> (BExpNode <$> bExpr)
     <|> (AExpNode <$> aExpr)
-    <|> (Var <$> identifier)
 
 
 aAtom :: Parser AExp
 aAtom =
         intLiteral
     <|> (AVar <$> identifier)
+    <|> lengthExpr
     <|> do
             symbol "("
             e <- aExpr
@@ -166,8 +191,8 @@ mulExpr = do
 bAtom :: Parser BExp
 bAtom =
         boolLiteral
-    <|> boolVariable
     <|> comparison
+    <|> boolVariable
     <|> do
             symbol "("
             e <- bExpr
@@ -252,7 +277,7 @@ tailExpr = do
     symbol ")"
     return (Tail x)
 
-lengthExpr :: Parser LExp
+lengthExpr :: Parser AExp
 lengthExpr = do
     keyword "length"
     symbol "("
@@ -274,10 +299,10 @@ lAtom :: Parser LExp
 lAtom =
         headExpr
     <|> tailExpr
-    <|> lengthExpr
     <|> consExpr
     <|> listLiteral
     <|> listVar
+    
 
 concatExpr :: Parser LExp
 concatExpr = do
@@ -340,7 +365,11 @@ assignment = do
     t <- typeParser
     name <- identifier
     symbol ":="
-    value <- expr
+    value <-
+        case t of
+            IntPP  -> AExpNode <$> aExpr
+            BoolPP -> BExpNode <$> bExpr
+            ListPP -> LExpNode <$> lExpr
     return (CAssignS t name value)
 
 toCom :: [Com] -> Com --refactors many statementSemi into something liked by ImiData
@@ -390,15 +419,14 @@ listExpr = do
                     expr
                 return (x:xs))
         <|> pure []
-
     symbol "]"
-
     return (ListLit elements)
 
 
-
+{-
 main :: IO ()
 main = do
     print $ runParser program "list testL := [1, true, false, [1,2,3]];"
 --int test := 5; if (true) {test := 10;} else {skip;};
 --int num1 := 5003;int num2 := 3005;
+-}

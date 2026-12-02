@@ -9,6 +9,17 @@ newtype Loc = Loc Integer
 
 type Number = Integer
 
+data Value -- output tool
+    = IntVal Integer
+    | BoolVal Bool
+    | ListVal [Value]
+    
+instance Show Value where
+  show (IntVal n) = show n
+  show (BoolVal b) = show b
+  show (ListVal xs) = show xs
+  
+
 data Type -- pp is post-parse
     = IntPP
     | BoolPP
@@ -29,6 +40,7 @@ data AExp =
   | APlus AExp AExp
   | ASub AExp AExp
   | AMult AExp AExp
+  | Length LExp
   deriving (Eq, Show, Data)
 
 data BExp =
@@ -57,7 +69,6 @@ data LExp
     | LVar String
     | Head LExp
     | Tail LExp
-    | Length LExp
     | Cons Expr Expr
     | Concat Expr Expr
     deriving (Eq, Show, Data)
