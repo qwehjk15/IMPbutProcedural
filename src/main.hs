@@ -4,6 +4,7 @@ import Data.Data (Data)
 import TreeShow (printTree)
 import Parser
 import ImiData
+import TypeChecker
 
 -- Syntax moved to ImiData.hs
 
@@ -102,57 +103,82 @@ update s name value name' =
        then value
        else s name'
 
+lookupExpr :: Context -> State -> String -> Expr
+lookupExpr ctx s name =
+    case lookupType name ctx of
+        Just _  -> s name
+        Nothing -> error ("Unknown variable: " ++ name)
 
-evalAExp :: State -> AExp -> Number
-evalAExp s (ANum n) = n
-evalAExp s (AVar name) =
-    case s name of
-        AExpNode a -> evalAExp s a
-        _          -> error (name ++ " is not an integer")
---evalAExp s (ALoc l) = s l
-evalAExp s (APlus a b) = evalAExp s a + evalAExp s b
-evalAExp s (ASub a b) = evalAExp s a - evalAExp s b
-evalAExp s (AMult a b) = evalAExp s a * evalAExp s b
 
-evalBExp :: State -> BExp -> Bool
-evalBExp s BTrue = True
-evalBExp s BFalse = False
-evalBExp s (BEq a b) = evalAExp s a == evalAExp s b
-evalBExp s (BLeq a b) = evalAExp s a <= evalAExp s b
-evalBExp s (BNot b) = not (evalBExp s b)
-evalBExp s (BAnd b1 b2) = evalBExp s b1 && evalBExp s b2
-evalBExp s (BOr b1 b2) = evalBExp s b1 || evalBExp s b2
+evalAExp :: Context -> State -> AExp -> Number
+evalAExp _ s (ANum n) = n
+evalAExp ctx s (AVar name) =
+    case lookupExpr ctx s name of
+        AExpNode a ->
+            evalAExp ctx s a
+        other ->
+            error ("Expected integer variable, got " ++ show other)
+evalAExp ctx s (APlus a b) = evalAExp ctx s a + evalAExp ctx s b
+evalAExp ctx s (ASub a b) = evalAExp ctx s a - evalAExp ctx s b
+evalAExp ctx s (AMult a b) = evalAExp ctx s a * evalAExp ctx s b
+evalAExp ctx s (Length l) = toInteger (length (evalLExp ctx s l))
 
-evalLExp :: State -> LExp -> [Expr]
-evalLExp s (ListLit xs) = xs
-evalLExp s (LVar name) =
-    case s name of
-        LExpNode l -> evalLExp s l
-        _ -> error (name ++ " is not a list")
-evalLExp s (Tail e) =
-    case evalLExp s e of
+evalBExp :: Context -> State -> BExp -> Bool
+evalBExp _ _ BTrue = True
+evalBExp _ _ BFalse = False
+evalBExp ctx s (BVar name) =
+    case lookupExpr ctx s name of
+        BExpNode b ->
+            evalBExp ctx s b
+        other ->
+            error ("Expected boolean variable, got " ++ show other)
+evalBExp ctx s (BEq a b) = evalAExp ctx s a == evalAExp ctx s b
+evalBExp ctx s (BLeq a b) = evalAExp ctx s a <= evalAExp ctx s b
+evalBExp ctx s (BGeq a b) = evalAExp ctx s a >= evalAExp ctx s b
+evalBExp ctx s (BNot b) = not (evalBExp ctx s b)
+evalBExp ctx s (BAnd b1 b2) = evalBExp ctx s b1 && evalBExp ctx s b2
+evalBExp ctx s (BOr b1 b2) = evalBExp ctx s b1 || evalBExp ctx s b2
+
+evalLExp :: Context -> State -> LExp -> [Expr]
+evalLExp _ _ (ListLit xs) = xs
+evalLExp ctx s (LVar name) =
+    case lookupExpr ctx s name of
+        LExpNode l ->
+            evalLExp ctx s l
+        other ->
+            error ("Expected list variable, got " ++ show other)
+evalLExp ctx s (Tail e) =
+    case evalLExp ctx s e of
         []     -> error "tail of empty list"
         (_:xs) -> xs
-evalLExp s (Cons x xs) =
-    x : evalExprToList s xs
-evalLExp s (Concat a b) =
-  evalExprToList s a ++ evalExprToList s b
+evalLExp ctx s (Cons x xs) =
+    x : evalExprToList ctx s xs
+evalLExp ctx s (Concat a b) =
+    evalExprToList ctx s a ++
+    evalExprToList ctx s b
 
-evalHead :: State -> LExp -> Expr
-evalHead s e =
-    case evalLExp s e of
+evalHead :: Context -> State -> LExp -> Expr
+evalHead ctx s e =
+    case evalLExp ctx s e of
         []    -> error "head of empty list"
         (x:_) -> x
 
-execCom :: Com -> State -> State
-execCom CSkip s = s
-execCom (CAssignS _ name expr) s = update s name expr
---execCom (CAssign l a) s = update s l (evalAExp s a)
-execCom (CSeq c1 c2) s = execCom c2 (execCom c1 s)
-execCom (CIf b c1 c2) s = if evalBExp s b then execCom c1 s else execCom c2 s
-execCom (CWhile b c) s = if evalBExp s b then execCom (CWhile b c) (execCom c s) else s
+execCom :: Context -> Com -> State -> State
+execCom _ CSkip s = s
+execCom ctx (CAssignS _ name expr) s =
+    update s name (evalExpr ctx s expr)
+execCom ctx (CSeq c1 c2) s =
+    execCom ctx c2 (execCom ctx c1 s)
+execCom ctx (CIf b c1 c2) s =
+    if evalBExp ctx s b
+       then execCom ctx c1 s
+       else execCom ctx c2 s
+execCom ctx (CWhile b c) s =
+    if evalBExp ctx s b
+       then execCom ctx (CWhile b c) (execCom ctx c s)
+       else s
 
-
+       
 
 -- Helpers/conventions
 
@@ -178,19 +204,32 @@ showState vars s =
 result :: State -> Expr
 result s = s "result" --(Loc 0)
 
-evalExpr :: State -> Expr -> Expr
-evalExpr s (Var name) = s name
-evalExpr _ e = e
+evalExpr :: Context -> State -> Expr -> Expr
+evalExpr ctx s (Var name) =
+  lookupExpr ctx s name
+evalExpr ctx s (LExpNode (Head l)) =
+  evalHead ctx s l
+evalExpr ctx s (AExpNode a) =
+  AExpNode (ANum (evalAExp ctx s a))
+evalExpr ctx s (LExpNode l) =
+  LExpNode (ListLit (evalLExp ctx s l))
+evalExpr ctx s (BExpNode b) =
+  BExpNode $
+    if evalBExp ctx s b
+      then BTrue
+      else BFalse
 
-evalExprToList :: State -> Expr -> [Expr]
-evalExprToList s (LExpNode l) = evalLExp s l
-evalExprToList s (Var name) =
-    case s name of
-        LExpNode l -> evalLExp s l
-        _ -> error (name ++ " is not a list")
-evalExprToList _ _ =
+evalExprToList :: Context -> State -> Expr -> [Expr]
+evalExprToList ctx s (LExpNode l) =
+    evalLExp ctx s l
+evalExprToList ctx s (Var name) =
+    case lookupExpr ctx s name of
+        LExpNode l ->
+            evalLExp ctx s l
+        other ->
+            error ("Expected list variable, got " ++ show other)
+evalExprToList _ _ _ =
     error "Expected list expression"
-
 -- Examples
 
 prog1 = CWhile BTrue CSkip
@@ -266,3 +305,42 @@ prog4 =
   CIf (BLeq (ALoc (Loc 0)) (ALoc (Loc 1)))
   (CAssign (Loc 1) (ASub (ALoc (Loc 1)) (ALoc (Loc 0))))
   (CAssign (Loc 0) (ASub (ALoc (Loc 0)) (ALoc (Loc 1))))
+
+
+-- run the program -- 
+
+runProgram :: String -> State
+runProgram source =
+    case runParser program source of
+        Just (cs, "") ->
+            let ctx      = buildContext cs
+                resolved = resolveProgram ctx cs
+            in execCom ctx (toCom resolved) initialState
+        _ ->
+            error "Parse error"
+
+programVal1 = "int num1 := 1; int num2 := 13; if (num1 == num2) {int result := 5;} else {int result := 6;};"
+programVal2 = "int num1 := 1; int num2 := 1; int result := (num1+num2);"
+programVal3 = "int num1 := 1; int num2 := 1; bool result := false;"
+
+testRegularStuff = "int n := 5; int result := 1;  while (NOT (n == 0)) { int result := result * n; int n := n - 1; };"
+
+parseAndRun :: String -> IO()
+parseAndRun s = print $ exprToValue $ result $ runProgram s
+
+main :: IO ()
+main = print $ exprToValue $ result $ runProgram programVal1
+
+-- clean the output
+
+exprToValue :: Expr -> Value
+exprToValue (AExpNode (ANum n)) =
+    IntVal n
+exprToValue (BExpNode BTrue) =
+    BoolVal True
+exprToValue (BExpNode BFalse) =
+    BoolVal False
+exprToValue (LExpNode (ListLit xs)) =
+    ListVal (map exprToValue xs)
+exprToValue e =
+    error ("Cannot convert expression to value: " ++ show e)
