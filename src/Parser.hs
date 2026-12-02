@@ -240,7 +240,7 @@ headExpr :: Parser LExp
 headExpr = do
     keyword "head"
     symbol "("
-    x <- expr
+    x <- lExpr
     symbol ")"
     return (Head x)
 
@@ -248,7 +248,7 @@ tailExpr :: Parser LExp
 tailExpr = do
     keyword "tail"
     symbol "("
-    x <- expr
+    x <- lExpr
     symbol ")"
     return (Tail x)
 
@@ -256,7 +256,7 @@ lengthExpr :: Parser LExp
 lengthExpr = do
     keyword "length"
     symbol "("
-    x <- expr
+    x <- lExpr
     symbol ")"
     return (Length x)
 
