@@ -87,23 +87,28 @@ exCom2 =
 -- Semantics
 
 --type State = Loc -> Number
-type State = String -> Number
+type State = String -> Expr
 
 initialState :: State
-initialState _ = 0
+initialState _ = AExpNode (ANum 0)
 
 {-}
 update :: State -> Loc -> Number -> State
 update s l n l' = if l == l' then n else s l'
 -}
-update :: State -> String -> Number -> State
-update s name n name' =
-    if name == name' then n else s name'
+update :: State -> String -> Expr -> State
+update s name value name' =
+    if name == name'
+       then value
+       else s name'
 
 
 evalAExp :: State -> AExp -> Number
 evalAExp s (ANum n) = n
-evalAExp s (AVar name) = s name
+evalAExp s (AVar name) =
+    case s name of
+        AExpNode a -> evalAExp s a
+        _          -> error (name ++ " is not an integer")
 --evalAExp s (ALoc l) = s l
 evalAExp s (APlus a b) = evalAExp s a + evalAExp s b
 evalAExp s (ASub a b) = evalAExp s a - evalAExp s b
@@ -118,19 +123,42 @@ evalBExp s (BNot b) = not (evalBExp s b)
 evalBExp s (BAnd b1 b2) = evalBExp s b1 && evalBExp s b2
 evalBExp s (BOr b1 b2) = evalBExp s b1 || evalBExp s b2
 
+evalLExp :: State -> LExp -> [Expr]
+evalLExp s (ListLit xs) = xs
+evalLExp s (LVar name) =
+    case s name of
+        LExpNode l -> evalLExp s l
+        _ -> error (name ++ " is not a list")
+evalLExp s (Tail e) =
+    case evalLExp s e of
+        []     -> error "tail of empty list"
+        (_:xs) -> xs
+evalLExp s (Cons x xs) =
+    x : evalExprToList s xs
+evalLExp s (Concat a b) =
+  evalExprToList s a ++ evalExprToList s b
+
+evalHead :: State -> LExp -> Expr
+evalHead s e =
+    case evalLExp s e of
+        []    -> error "head of empty list"
+        (x:_) -> x
+
 execCom :: Com -> State -> State
 execCom CSkip s = s
-execCom (CAssignS _ name (AExpNode a)) s = update s name (evalAExp s a)
+execCom (CAssignS _ name expr) s = update s name expr
 --execCom (CAssign l a) s = update s l (evalAExp s a)
 execCom (CSeq c1 c2) s = execCom c2 (execCom c1 s)
 execCom (CIf b c1 c2) s = if evalBExp s b then execCom c1 s else execCom c2 s
 execCom (CWhile b c) s = if evalBExp s b then execCom (CWhile b c) (execCom c s) else s
 
+
+
 -- Helpers/conventions
 
 {-initFromArgs :: [Number] -> State
 initFromArgs args = foldl (\ s (i,n) -> update s (Loc i) n) initialState $ zip [0..] args-}
-initFromArgs :: [(String, Number)] -> State
+initFromArgs :: [(String, Expr)] -> State
 initFromArgs args =
     foldl (\s (name,n) -> update s name n)
           initialState
@@ -147,8 +175,21 @@ showState :: [String] -> State -> String
 showState vars s =
     concatMap (\v -> showVar s v ++ ", ") vars
 
-result :: State -> Number
+result :: State -> Expr
 result s = s "result" --(Loc 0)
+
+evalExpr :: State -> Expr -> Expr
+evalExpr s (Var name) = s name
+evalExpr _ e = e
+
+evalExprToList :: State -> Expr -> [Expr]
+evalExprToList s (LExpNode l) = evalLExp s l
+evalExprToList s (Var name) =
+    case s name of
+        LExpNode l -> evalLExp s l
+        _ -> error (name ++ " is not a list")
+evalExprToList _ _ =
+    error "Expected list expression"
 
 -- Examples
 
