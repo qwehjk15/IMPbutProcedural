@@ -5,7 +5,6 @@ import TreeShow (printTree)
 import Parser
 import ImiData
 import TypeChecker
-import SampleProgams
 
 -- Syntax moved to ImiData.hs
 
@@ -141,7 +140,9 @@ evalBExp ctx s (BAnd b1 b2) = evalBExp ctx s b1 && evalBExp ctx s b2
 evalBExp ctx s (BOr b1 b2) = evalBExp ctx s b1 || evalBExp ctx s b2
 
 evalLExp :: Context -> State -> LExp -> [Expr]
-evalLExp _ _ (ListLit xs) = xs
+--evalLExp _ _ (ListLit xs) = xs
+evalLExp ctx s (ListLit xs) =
+    map (evalExpr ctx s) xs
 evalLExp ctx s (LVar name) =
     case lookupExpr ctx s name of
         LExpNode l ->
