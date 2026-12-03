@@ -147,7 +147,8 @@ variable = Var <$> identifier
 
 expr :: Parser Expr
 expr =
-        (Var <$> identifier)
+        headExpr
+    <|> (Var <$> identifier)
     <|> (LExpNode <$> lExpr)
     <|> (BExpNode <$> bExpr)
     <|> (AExpNode <$> aExpr)
@@ -261,13 +262,13 @@ boolVariable = BVar <$> identifier
 listVar :: Parser LExp
 listVar = LVar <$> identifier
 
-headExpr :: Parser LExp
+headExpr :: Parser Expr
 headExpr = do
     keyword "head"
     symbol "("
     x <- lExpr
     symbol ")"
-    return (Head x)
+    return (HeadExpr x)
 
 tailExpr :: Parser LExp
 tailExpr = do
@@ -297,8 +298,7 @@ consExpr = do
 
 lAtom :: Parser LExp
 lAtom =
-        headExpr
-    <|> tailExpr
+        tailExpr
     <|> consExpr
     <|> listLiteral
     <|> listVar
@@ -361,7 +361,7 @@ declaration = do
 -} --commented out because only assignment is needed
 
 assignment :: Parser Com --I decided to use ':=' because it is less ambiguous
-assignment = do
+{-assignment = do
     t <- typeParser
     name <- identifier
     symbol ":="
@@ -370,7 +370,30 @@ assignment = do
             IntPP  -> AExpNode <$> aExpr
             BoolPP -> BExpNode <$> bExpr
             ListPP -> LExpNode <$> lExpr
+    return (CAssignS t name value)-}
+assignment = do
+    t <- typeParser
+    name <- identifier
+    symbol ":="
+    value <-
+        case t of
+            IntPP  -> intRhs
+            BoolPP -> boolRhs
+            ListPP -> listRhs
     return (CAssignS t name value)
+
+intRhs :: Parser Expr
+intRhs =
+        (AExpNode <$> aExpr)
+    <|> headExpr
+boolRhs :: Parser Expr
+boolRhs =
+        (BExpNode <$> bExpr)
+    <|> headExpr
+listRhs :: Parser Expr
+listRhs =
+        (LExpNode <$> lExpr)
+    <|> headExpr
 
 toCom :: [Com] -> Com --refactors many statementSemi into something liked by ImiData
 toCom [] = CSkip
