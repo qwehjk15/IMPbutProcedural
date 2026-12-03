@@ -31,6 +31,7 @@ data Expr
     | AExpNode AExp
     | BExpNode BExp
     | LExpNode LExp
+    | HeadExpr LExp
     deriving (Eq, Show, Data)
 
 data AExp =
@@ -67,7 +68,6 @@ data Com =
 data LExp
     = ListLit [Expr]
     | LVar String
-    | Head LExp
     | Tail LExp
     | Cons Expr Expr
     | Concat Expr Expr

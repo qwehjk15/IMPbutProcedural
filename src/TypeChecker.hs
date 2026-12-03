@@ -118,6 +118,8 @@ resolveExpr ctx (Var name) =
             LExpNode (LVar name)
         Nothing ->
             error ("Unknown variable: " ++ name)
+resolveExpr ctx (HeadExpr l) =
+    HeadExpr (resolveLExp ctx l)
 resolveExpr ctx (AExpNode a) =
     AExpNode (resolveAExp ctx a)
 resolveExpr ctx (BExpNode b) =
@@ -170,8 +172,6 @@ resolveLExp _ (ListLit xs) =
     ListLit xs
 resolveLExp _ (LVar name) =
     LVar name
-resolveLExp ctx (Head l) =
-    Head (resolveLExp ctx l)
 resolveLExp ctx (Tail l) =
     Tail (resolveLExp ctx l)
 resolveLExp ctx (Cons a b) =
