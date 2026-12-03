@@ -10,83 +10,6 @@ import SamplePrograms
 
 -- Syntax moved to ImiData.hs
 
---- Examples
-
-exAExp1 :: AExp
-exAExp1 = ALoc (Loc 0)
-
-
-exAExp2 :: AExp --x^2+y^2
-exAExp2 = APlus 
-    (AMult (ALoc (Loc 0)) (ALoc (Loc 0)))
-    (AMult (ALoc (Loc 1)) (ALoc (Loc 1)))
-
-exAExp22 :: AExp --x^2+y^2
-exAExp22 = APlus 
-    (AMult (AVar "x") (AVar "x"))
-    (AMult (AVar "y") (AVar "y"))
-
-exAExp3 :: AExp
-exAExp3 =
-  let
-    (.*.) = AMult
-    (.+.) = APlus
-    x = (ALoc (Loc 0))
-    y = (ALoc (Loc 1))
-  in
-    (x .*. x) .+. (y .*. y)
-
-exBExp1 :: BExp
-exBExp1 = BEq (ALoc (Loc 0)) (ANum 0)
-
-exBExp2 :: BExp
-exBExp2 = BLeq (ALoc (Loc 0)) (ALoc (Loc 1))
-
-exBExp3 :: BExp
-exBExp3 =
-  let
-    x = ALoc (Loc 0)
-    (.<=.) = BLeq
-    num = ANum
-  in
-    BNot (x .<=. (num 0))
-    `BAnd`
-    (x .<=. (num 10))
-
-exBExp4 :: BExp
-exBExp4 =
-  let
-    (.=.) = BEq
-    num = ANum
-    x = ALoc (Loc 0)
-    y = ALoc (Loc 1)
-  in
-    (x .=. num 0)
-    `BOr`
-    (y .=. num 0)
-
-
-exCom1 :: Com
-exCom1 =
-  CAssign (Loc 0) (ASub (ALoc (Loc 0)) (ALoc (Loc 1))) `CSeq`
-  CAssign (Loc 1) (APlus (ALoc (Loc 1)) (ALoc (Loc 0))) `CSeq`
-  CAssign (Loc 0) (ASub (ALoc (Loc 1)) (ALoc (Loc 0)))
-
-exCom2 :: Com
-exCom2 =
-  let
-    val = ALoc
-    x = Loc 0 -- NB not ALoc as above
-    y = Loc 1 -- ditto
-    num = ANum
-    (.<=.) = BLeq
-    (.:=.) = CAssign
-  in
-  CIf
-    (val x .<=. val y)
-    (x .:=. val y)
-    CSkip
-
 -- Semantics
 
 --type State = Loc -> Number
@@ -328,6 +251,25 @@ programVal2 = "int num1 := 1; int num2 := 1; int result := (num1+num2);"
 programVal3 = "int num1 := 1; int num2 := 1; bool result := false;"
 
 testRegularStuff = "int n := 5; int result := 1;  while (NOT (n == 0)) { int result := result * n; int n := n - 1; };"
+
+
+--how to run: parseAndRunWithInputs[ ("n", AExpNode (ANum 10)), ("m", AExpNode (ANum 3))] someProgram
+--or parseAndRunWithInputs[ ("xs",LExpNode(ListLit[ AExpNode (ANum 1), AExpNode (ANum 2), AExpNode (ANum 3)]))] someProgram
+parseAndRunWithInputs :: [(String, Expr)] -> String -> IO ()
+parseAndRunWithInputs inputs source =
+    print $ exprToValue $ result $ runProgramWithInputs inputs source
+
+runProgramWithInputs :: [(String, Expr)] -> String -> State
+runProgramWithInputs inputs source =
+    case runParser program source of
+        Just (cs, "") ->
+            let ctx      = buildContext cs
+                resolved = resolveProgram ctx cs
+                start    = initFromArgs inputs
+            in execCom ctx (toCom resolved) start
+        _ ->
+            error "Parse error"
+
 
 parseAndRun :: String -> IO()
 parseAndRun s = print $ exprToValue $ result $ runProgram s
