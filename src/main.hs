@@ -5,6 +5,7 @@ import TreeShow (printTree)
 import Parser
 import ImiData
 import TypeChecker
+import SampleProgams
 
 -- Syntax moved to ImiData.hs
 
