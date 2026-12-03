@@ -1,4 +1,0 @@
-def ADD(num1, num2) {
-  skip;
-  ret (num1+num2)};
-ADD(m,n)

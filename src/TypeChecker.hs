@@ -1,7 +1,7 @@
 module TypeChecker where
 import ImiData
 
---entirely AI generated
+--almost entirely AI generated
 
 ------------------------------------------------------------------
 -- Context
