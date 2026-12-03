@@ -5,6 +5,8 @@ import TreeShow (printTree)
 import Parser
 import ImiData
 import TypeChecker
+import SamplePrograms
+
 
 -- Syntax moved to ImiData.hs
 
@@ -209,8 +211,8 @@ result s = s "result" --(Loc 0)
 evalExpr :: Context -> State -> Expr -> Expr
 evalExpr ctx s (Var name) =
   lookupExpr ctx s name
-evalExpr ctx s (LExpNode (Head l)) =
-  evalHead ctx s l
+evalExpr ctx s (HeadExpr l) =
+    evalHead ctx s l
 evalExpr ctx s (AExpNode a) =
   AExpNode (ANum (evalAExp ctx s a))
 evalExpr ctx s (LExpNode l) =
